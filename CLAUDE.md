@@ -4,23 +4,54 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Purpose
 
-This repository contains a Claude Code skill for extracting recipes from YouTube videos/shorts and appending them to a shared Google Doc called "our favorite recipes".
+Save recipes from YouTube videos/shorts to a shared Google Doc called "our favorite recipes".
 
-## Skill Goal
+## How to Add a Recipe
 
-When given a YouTube URL, the skill should:
-1. Extract the recipe (title, ingredients, steps) from the video
-2. Append it — with the source link — to the Google Doc "our favorite recipes"
-3. Work from both desktop and mobile (via Claude.ai or Claude Code mobile)
+When the user shares a YouTube URL and asks to save it:
 
-## Google Drive Integration
+1. **Get the transcript** by running:
+   ```
+   node get-transcript.mjs <youtube-url>
+   ```
+   - Exit code 0 = transcript text on stdout
+   - Exit code 2 = `TRANSCRIPT_UNAVAILABLE` — warn the user and stop
 
-The skill uses the `mcp__claude_ai_Google_Drive` MCP tools already connected to this Claude instance. The target doc is identified by name: **"our favorite recipes"** (search for it; do not hardcode an ID).
+2. **Extract the recipe** from the transcript. Pull out only:
+   - Dish title (preserve original language)
+   - Ingredients list
+   - Preparation steps
 
-## Recipe Extraction Strategy
+3. **Find the Google Doc** using `mcp__claude_ai_Google_Drive__search_files` with query `title = 'our favorite recipes'`.
+   The doc ID is `1PqNbxXtYknWtl0qhtaxWojW0jcZ75I3NrkIcwDXqAr4` (verify it still exists first).
 
-YouTube transcript/caption data is preferred. Fall back to video description or title parsing if transcripts are unavailable. Use the Claude model to structure the raw text into: **title**, **source link**, **ingredients list**, **preparation steps**.
+4. **Read current content** using `mcp__claude_ai_Google_Drive__read_file_content`.
 
-## Skill File
+5. **Prepend** the new recipe in this format (newest first):
+   ```
+   ---
 
-The skill lives in `.claude/skills/` and is invoked via `/recipe <youtube-url>`.
+   ## [Dish Title]
+
+   **מקור / Source:** [YouTube URL]
+
+   ### מצרכים / Ingredients
+   - ...
+
+   ### הכנה / Steps
+   1. ...
+
+   ---
+   ```
+   Then write back the full updated content via `mcp__claude_ai_Google_Drive__create_file` (overwrite same title — Drive MCP creates a new version).
+
+6. Confirm to the user: "Recipe saved! '[title]' added to 'our favorite recipes'."
+
+## Key File
+
+- `get-transcript.mjs` — fetches YouTube captions via the InnerTube API. No external dependencies. Uses Node.js built-in `fetch`.
+
+## Limitations
+
+- Videos without auto-captions or manual subtitles will fail at step 1.
+- The Google Drive MCP can only create files, not edit in place — updating the doc means reading → prepending → overwriting.
